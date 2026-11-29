@@ -41,24 +41,32 @@ if CommandLine.arguments.contains("--fsp-download")
 }
 
 // Local file transcription / model installation, without microphone, clipboard or GUI lock.
-if CommandLine.arguments.contains("--gigaam-download")
+// v3: --gigaam-download / --gigaam-file <audio>; v4: --gigaam4-download / --gigaam4-file <audio>.
+let gigaV4CLI =
+    CommandLine.arguments.contains("--gigaam4-download")
+    || CommandLine.arguments.contains("--gigaam4-file")
+if gigaV4CLI || CommandLine.arguments.contains("--gigaam-download")
     || CommandLine.arguments.contains("--gigaam-file")
 {
     let arguments = CommandLine.arguments
+    let model: GigaAMModelStore = gigaV4CLI ? .v4 : .v3
+    let downloadFlag = gigaV4CLI ? "--gigaam4-download" : "--gigaam-download"
+    let fileFlag = gigaV4CLI ? "--gigaam4-file" : "--gigaam-file"
     Task {
         do {
-            if arguments.contains("--gigaam-download") {
-                try await GigaAMModelStore.installer.download { _, status in
+            if arguments.contains(downloadFlag) {
+                try await GigaAMModelStore.installer.download(model) { _, status in
                     NSLog("[GigaAM install] %@", status)
                 }
             }
-            if let index = arguments.firstIndex(of: "--gigaam-file") {
+            if let index = arguments.firstIndex(of: fileFlag) {
                 guard index + 1 < arguments.count else {
-                    throw GigaAMError.message("Укажите путь к аудиофайлу после --gigaam-file")
+                    throw GigaAMError.message("Укажите путь к аудиофайлу после \(fileFlag)")
                 }
                 let samples = try AudioConverter().resampleAudioFile(
                     URL(fileURLWithPath: arguments[index + 1]))
-                let recognizer = GigaAMRecognizer()
+                let recognizer = GigaAMRecognizer(model: model)
+                try await recognizer.prepare()
                 let start = Date()
                 let text = try await recognizer.transcribe(samples: samples)
                 print(text)

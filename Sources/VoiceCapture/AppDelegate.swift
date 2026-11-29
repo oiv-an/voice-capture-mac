@@ -37,7 +37,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     // FluidAudio живёт отдельно: его API асинхронный и модель переиспользуется между live/final pass.
     private let fluidRecognizer = FluidAudioRecognizer()
     private let fluidProRecognizer = FluidAudioRecognizer(variant: .fluidSpeechPro)
-    private let gigaRecognizer = GigaAMRecognizer()
+    private let gigaV3Recognizer = GigaAMRecognizer(model: .v3)
+    private let gigaV4Recognizer = GigaAMRecognizer(model: .v4)
+    private func gigaRecognizer(for backend: RecognitionBackend) -> GigaAMRecognizer {
+        backend == .gigaAMv4 ? gigaV4Recognizer : gigaV3Recognizer
+    }
     private var liveBackend: RecognitionBackend = .fluidAudio
     private var liveTask: Task<Void, Never>?
     private var gigaFinalTask: Task<Void, Never>?
@@ -91,10 +95,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func prewarmRecognizer() {
         let s = settings
 
-        if s.backend == .gigaAM {
-            guard GigaAMModelStore.isDownloaded else { return }
+        if s.backend.isGigaAM {
+            guard GigaAMModelStore.model(for: s.backend).isDownloaded else { return }
+            let recognizer = gigaRecognizer(for: s.backend)
             Task {
-                do { try await gigaRecognizer.prepare() } catch {
+                do { try await recognizer.prepare() } catch {
                     NSLog("[GigaAM] Подготовка: \(error.localizedDescription)")
                 }
             }
@@ -287,8 +292,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         statusUI.setTodoMode(false)
         let useFluidAudio = settings.backend.isLiveCoreML
         liveBackend = settings.backend
-        if liveBackend == .gigaAM && !GigaAMModelStore.isDownloaded {
-            statusUI.show(.error("Сначала скачайте GigaAM в настройках"))
+        if liveBackend.isGigaAM && !GigaAMModelStore.model(for: liveBackend).isDownloaded {
+            statusUI.show(
+                .error(
+                    "Сначала скачайте \(GigaAMModelStore.model(for: liveBackend).title) в настройках"
+                ))
             return
         }
         if liveBackend == .fluidSpeechPro && !FluidSpeechProStore.isDownloaded {
@@ -340,9 +348,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         isProcessing = true
         statusUI.show(.processing)
 
-        if liveBackend == .gigaAM {
+        if liveBackend.isGigaAM {
             var capturedSettings = settings
-            capturedSettings.backend = .gigaAM
+            capturedSettings.backend = liveBackend
             transcribeGigaFinal(samples: samples, settings: capturedSettings)
             return
         }
@@ -404,7 +412,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSLog("[FluidAudio Live] Сессия \(sessionID) началась")
 
         let timer = DispatchSource.makeTimerSource(queue: .main)
-        let interval = liveBackend == .gigaAM ? 1.2 : 0.35
+        let interval = liveBackend.isGigaAM ? 1.2 : 0.35
         timer.schedule(deadline: .now() + interval, repeating: interval)
         timer.setEventHandler { [weak self] in
             self?.requestFluidPreview(sessionID: sessionID)
@@ -446,8 +454,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard let self = self else { return }
             do {
                 let text: String
-                if backend == .gigaAM {
-                    text = try await self.gigaRecognizer.transcribe(
+                if backend.isGigaAM {
+                    text = try await self.gigaRecognizer(for: backend).transcribe(
                         samples: snapshot, preview: true)
                 } else {
                     text = try await self.fluidRecognizer(for: backend).transcribe(
@@ -524,15 +532,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.statusUI.show(.error("GigaAM: превышено время обработки"))
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + timeout, execute: watchdog)
+        let recognizer = gigaRecognizer(for: settings.backend)
+        let source = GigaAMModelStore.model(for: settings.backend).title
         gigaFinalTask = Task { [weak self] in
             guard let self else { return }
             do {
-                let text = try await self.gigaRecognizer.transcribe(samples: samples)
+                let text = try await recognizer.transcribe(samples: samples)
                 await MainActor.run {
                     watchdog.cancel()
                     guard self.gigaJobID == job else { return }
                     self.gigaFinalTask = nil
-                    self.handleResult(text, settings: settings, source: "GigaAM v3 E2E RNNT")
+                    self.handleResult(text, settings: settings, source: source)
                 }
             } catch {
                 await MainActor.run {
@@ -779,7 +789,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let key: String
         switch s.backend {
         case .local, .both: key = "local|\(s.localModel)|\(s.language)|\(s.initialPrompt)"
-        case .fluidAudio, .fluidSpeechPro, .gigaAM:
+        case .fluidAudio, .fluidSpeechPro, .gigaAM, .gigaAMv4:
             preconditionFailure("Core ML использует отдельный async-пайплайн")
         case .groq: key = "groq|\(s.groqModel)|\(s.language)"
         }
@@ -793,7 +803,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         case .local, .both:
             recognizer = LocalWhisperRecognizer(
                 modelURL: s.localModelURL, language: s.language, initialPrompt: s.initialPrompt)
-        case .fluidAudio, .fluidSpeechPro, .gigaAM:
+        case .fluidAudio, .fluidSpeechPro, .gigaAM, .gigaAMv4:
             preconditionFailure("Core ML использует отдельный async-пайплайн")
         case .groq:
             recognizer = GroqRecognizer(
@@ -863,8 +873,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc private func openModels() {
-        if settings.backend == .gigaAM {
-            NSWorkspace.shared.open(GigaAMModelStore.directory)
+        if settings.backend.isGigaAM {
+            let model = GigaAMModelStore.model(for: settings.backend)
+            NSWorkspace.shared.open(
+                model.isDownloaded ? model.directory : AppSettings.modelsDirectory)
             return
         }
         if settings.backend == .fluidSpeechPro {

@@ -6,6 +6,7 @@ enum RecognitionBackend: String, Codable, CaseIterable {
     case fluidAudio  // Parakeet TDT v3 через FluidAudio/Core ML, live-preview
     case fluidSpeechPro  // Fluid Speech Pro (дообученный Parakeet v3) через FluidAudio, live-preview
     case gigaAM  // GigaAM v3 E2E RNNT, русский с пунктуацией
+    case gigaAMv4  // GigaAM v4 E2E RNNT (Core ML, macOS 26+)
     case groq  // облачный Groq Whisper
     case both  // параллельно Local + Groq, кто первый — тот и победил
 
@@ -15,6 +16,7 @@ enum RecognitionBackend: String, Codable, CaseIterable {
         case .fluidAudio: return "FluidAudio (Parakeet v3 — live)"
         case .fluidSpeechPro: return "Fluid Speech Pro (Parakeet v3+ — live)"
         case .gigaAM: return "GigaAM v3 E2E RNNT (русский — live)"
+        case .gigaAMv4: return "GigaAM v4 E2E RNNT (русский — live, macOS 26+)"
         case .groq: return "Groq (облако)"
         case .both: return "Совместно (Groq + Local — кто первый)"
         }
@@ -22,8 +24,10 @@ enum RecognitionBackend: String, Codable, CaseIterable {
 
     /// Движки, работающие через async Core ML пайплайн с live-preview.
     var isLiveCoreML: Bool {
-        self == .fluidAudio || self == .fluidSpeechPro || self == .gigaAM
+        self == .fluidAudio || self == .fluidSpeechPro || isGigaAM
     }
+
+    var isGigaAM: Bool { self == .gigaAM || self == .gigaAMv4 }
 }
 
 /// Целевой язык локального Apple Translation (исходный текст всегда русский).

@@ -111,6 +111,13 @@ open dist/VoiceCapture.app
 
 ## 5. Модели распознавания
 
+### GigaAM v3 / v4 (backends `gigaAM`, `gigaAMv4` с 3.9.0)
+
+- Один `GigaAMRecognizer(model:)` и `GigaAMModelStore` (struct, конфиги `.v3` / `.v4`: репозиторий, ревизия, имена I/O, ширина фич). Нарезка длинных записей (VAD/энергия, контекст ±0.5 с) общая.
+- v3: `smkrv/gigaam-v3-e2e-rnnt-coreml`, macOS 15+, encoder [1,64,2999] → [1,768,750], падинг фич log(1e-9), `tokens.json` — массив.
+- v4: `vadimsuhanov/gigaam-v4-rnnt-coreml` ревизия `b15b72b9…`, macOS 26+, Float32 ~960 MB, encoder `features`[1,64,3000]+`feature_length` → `encoded`[1,750,768]+`encoded_length`; predictor `token/state_h/state_c` → `prediction`[1,320,1]/`next_h`/`next_c`; joiner `encoded_frame`[1,768,1]+`prediction` → `logits`[1025]; падинг фич нулями; `e2e_tokenizer.json` — `{pieces:[…]}`. Головы `raw_*` не используются. Папка `Models/gigaam-v4-e2e-rnnt`.
+- CLI: `--gigaam-download|--gigaam-file <audio>` (v3), `--gigaam4-download|--gigaam4-file <audio>` (v4).
+
 ### Fluid Speech Pro (3.7.0, backend `fluidSpeechPro`)
 
 - FluidVoice Labs, дообученный Parakeet TDT v3, CC BY 4.0. Core ML: `FluidVoice-Labs/fluid-speech-pro-coreml`, ревизия закреплена в `FluidSpeechProStore.swift`. macOS 15+.

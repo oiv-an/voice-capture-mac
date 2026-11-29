@@ -30,17 +30,21 @@ final class GigaAMFeatures {
 
     deinit { vDSP_DFT_DestroySetup(fft) }
 
-    func compute(_ samples: [Float]) -> (values: [Float], frames: Int) {
+    /// `columns`: encoder feature width (v3 2999, v4 3000). `padding`: value of unused frames
+    /// (v3 expects log(1e-9), v4 expects zeros; length is passed separately).
+    func compute(_ samples: [Float], columns: Int = 2999, padding: Float = log(1e-9)) -> (
+        values: [Float], frames: Int
+    ) {
         let frames = max(1, (samples.count - 320) / 160 + 1)
-        let padded = samples + [Float](repeating: 0, count: max(0, 480_000 - samples.count))
-        var values = [Float](repeating: log(1e-9), count: 64 * 2999)
+        let padded = samples + [Float](repeating: 0, count: max(0, 480_320 - samples.count))
+        var values = [Float](repeating: padding, count: 64 * columns)
         var input = [Float](repeating: 0, count: 320)
         let zeros = input
         var real = input
         var imaginary = input
         var power = [Float](repeating: 0, count: 161)
         // Include boundary frames containing the final samples, as in the padded reference.
-        let populated = min(2999, (samples.count + 159) / 160)
+        let populated = min(columns, 2999, (samples.count + 159) / 160)
         for frame in 0..<populated {
             for i in 0..<320 { input[i] = padded[frame * 160 + i] * window[i] }
             vDSP_DFT_Execute(fft, input, zeros, &real, &imaginary)
@@ -48,7 +52,7 @@ final class GigaAMFeatures {
             for band in 0..<64 {
                 var sum: Float = 0
                 vDSP_dotpr(power, 1, filters[band], 1, &sum, 161)
-                values[band * 2999 + frame] = log(min(1e9, max(1e-9, sum)))
+                values[band * columns + frame] = log(min(1e9, max(1e-9, sum)))
             }
         }
         return (values, frames)

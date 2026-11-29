@@ -86,10 +86,11 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
             let fluidIndex = RecognitionBackend.allCases.firstIndex(of: .fluidAudio)!
             backendPopup.item(at: fluidIndex)?.isEnabled = false
         }
-        if !GigaAMModelStore.supported,
-            let index = RecognitionBackend.allCases.firstIndex(of: .gigaAM)
-        {
-            backendPopup.item(at: index)?.isEnabled = false
+        for backend in [RecognitionBackend.gigaAM, .gigaAMv4]
+        where !GigaAMModelStore.model(for: backend).supported {
+            if let index = RecognitionBackend.allCases.firstIndex(of: backend) {
+                backendPopup.item(at: index)?.isEnabled = false
+            }
         }
         if !FluidSpeechProStore.supported,
             let index = RecognitionBackend.allCases.firstIndex(of: .fluidSpeechPro)
@@ -327,8 +328,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
     private func rebuildModelPopup() {
         modelPopup.removeAllItems()
 
-        if selectedBackend == .gigaAM {
-            modelPopup.addItem(withTitle: "GigaAM v3 E2E RNNT (~425 MB, macOS 15+)")
+        if selectedBackend.isGigaAM {
+            let model = GigaAMModelStore.model(for: selectedBackend)
+            modelPopup.addItem(
+                withTitle: "\(model.title) (\(model.approxSize), macOS \(model.minimumMacOS)+)")
             return
         }
         if selectedBackend == .fluidSpeechPro {
@@ -364,7 +367,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         modelPopup.isEnabled = whisperOn
         downloadButton.isEnabled = whisperOn || fluidOn
         // Fluid backends use «ru» to restore Russian words emitted in Latin; GigaAM is Russian-only.
-        languagePopup.isEnabled = backend != .gigaAM
+        languagePopup.isEnabled = !backend.isGigaAM
         promptTextView.isEditable = whisperOn
         promptTextView.isSelectable = whisperOn
         groqKeyField.isEnabled = groqOn
@@ -374,12 +377,15 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
     }
 
     private func updateModelStatus() {
-        if selectedBackend == .gigaAM {
+        if selectedBackend.isGigaAM {
+            let model = GigaAMModelStore.model(for: selectedBackend)
+            let ready = model.isDownloaded
             modelStatusLabel.stringValue =
-                GigaAMModelStore.isDownloaded ? "✓ GigaAM готова · русский" : "GigaAM не скачана"
-            modelStatusLabel.textColor =
-                GigaAMModelStore.isDownloaded ? .systemGreen : .systemOrange
-            downloadButton.title = GigaAMModelStore.isDownloaded ? "Перекачать" : "Скачать"
+                !model.supported
+                ? model.unsupportedMessage
+                : ready ? "✓ \(model.title) готова · русский" : "\(model.title) не скачана"
+            modelStatusLabel.textColor = ready ? .systemGreen : .systemOrange
+            downloadButton.title = ready ? "Перекачать" : "Скачать"
             return
         }
         if selectedBackend == .fluidSpeechPro {
@@ -416,8 +422,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
     // MARK: - Download
 
     @objc private func downloadTapped() {
-        if selectedBackend == .gigaAM {
-            downloadGigaAMModel()
+        if selectedBackend.isGigaAM {
+            downloadGigaAMModel(GigaAMModelStore.model(for: selectedBackend))
             return
         }
         if selectedBackend == .fluidSpeechPro {
@@ -453,14 +459,15 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         task.resume()
     }
 
-    private func downloadGigaAMModel() {
+    private func downloadGigaAMModel(_ model: GigaAMModelStore) {
         downloadButton.isEnabled = false
         backendPopup.isEnabled = false
         progressBar.isHidden = false
         progressBar.doubleValue = 0
         Task { [self] in
             do {
-                try await GigaAMModelStore.installer.download { [weak self] fraction, status in
+                try await GigaAMModelStore.installer.download(model) {
+                    [weak self] fraction, status in
                     DispatchQueue.main.async {
                         self?.progressBar.doubleValue = fraction
                         self?.modelStatusLabel.stringValue = status
@@ -719,8 +726,10 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
     // MARK: - Actions
 
     @objc private func openModelsFolder() {
-        if selectedBackend == .gigaAM {
-            NSWorkspace.shared.open(GigaAMModelStore.directory)
+        if selectedBackend.isGigaAM {
+            let model = GigaAMModelStore.model(for: selectedBackend)
+            NSWorkspace.shared.open(
+                model.isDownloaded ? model.directory : AppSettings.modelsDirectory)
             return
         }
         if selectedBackend == .fluidSpeechPro {

@@ -2,8 +2,9 @@ import CoreML
 import FluidAudio
 import Foundation
 
-/// Native, local GigaAM E2E RNNT. No Python and no punctuation postprocessor.
+/// Native, local GigaAM E2E RNNT (v3 or v4 Core ML port). No Python and no punctuation postprocessor.
 actor GigaAMRecognizer {
+    let model: GigaAMModelStore
     private var encoder: MLModel?
     private var decoder: MLModel?
     private var joint: MLModel?
@@ -11,32 +12,32 @@ actor GigaAMRecognizer {
     private var pieces: [String] = []
     private var vad: VadManager?
 
+    init(model: GigaAMModelStore = .v3) {
+        self.model = model
+    }
+
     func prepare() throws {
-        guard GigaAMModelStore.supported else {
-            throw GigaAMError.message("GigaAM требует Apple Silicon и macOS 15+")
-        }
-        guard GigaAMModelStore.isDownloaded else {
-            throw GigaAMError.message("Скачайте GigaAM в настройках распознавания")
+        guard model.supported else { throw GigaAMError.message(model.unsupportedMessage) }
+        guard model.isDownloaded else {
+            throw GigaAMError.message("Скачайте \(model.title) в настройках распознавания")
         }
         if encoder != nil { return }
         let config = MLModelConfiguration()
         config.computeUnits = .cpuAndGPU
-        let models = try GigaAMModelStore.names.map {
+        let start = Date()
+        let models = try model.names.map {
             try MLModel(
-                contentsOf: GigaAMModelStore.directory.appendingPathComponent($0 + ".mlmodelc"),
+                contentsOf: model.directory.appendingPathComponent($0 + ".mlmodelc"),
                 configuration: config)
         }
-        let vocabulary = try JSONDecoder().decode(
-            [String].self,
-            from: Data(contentsOf: GigaAMModelStore.directory.appendingPathComponent("tokens.json"))
-        )
-        guard vocabulary.count == 1024 else { throw GigaAMError.message("Неверный словарь GigaAM") }
         frontend = try GigaAMFeatures()
-        pieces = vocabulary
+        pieces = try model.loadPieces()
         encoder = models[0]
         decoder = models[1]
         joint = models[2]
-        NSLog("[GigaAM] Core ML CPU+GPU готов")
+        NSLog(
+            "[GigaAM] %@ Core ML CPU+GPU готов за %.2f с", model.title,
+            Date().timeIntervalSince(start))
     }
 
     func transcribe(samples: [Float], preview: Bool = false) async throws -> String {
@@ -129,43 +130,71 @@ actor GigaAMRecognizer {
         guard samples.count <= 480_000, let encoder, let decoder, let joint, let frontend else {
             throw GigaAMError.message("Неверное состояние GigaAM")
         }
-        let mel = frontend.compute(samples)
-        let features = try array([1, 64, 2999], mel.values)
+        let columns = model.featureFrames
+        let mel =
+            model.isV4
+            ? frontend.compute(samples, columns: columns, padding: 0)
+            : frontend.compute(samples, columns: columns)
+        let features = try array([1, 64, NSNumber(value: columns)], mel.values)
         let length = try MLMultiArray(shape: [1], dataType: .int32)
         length[0] = NSNumber(value: mel.frames)
+        let encIn = model.encoderInputs
+        let encOut = model.encoderOutputs
         let encodedResult = try encoder.prediction(
-            from: provider(["features": features, "length": length]))
-        guard let encoded = encodedResult.featureValue(for: "encoded")?.multiArrayValue,
-            let count = encodedResult.featureValue(for: "encoded_len")?.multiArrayValue
+            from: provider([encIn.features: features, encIn.length: length]))
+        guard let encoded = encodedResult.featureValue(for: encOut.encoded)?.multiArrayValue,
+            let count = encodedResult.featureValue(for: encOut.length)?.multiArrayValue
         else {
             throw GigaAMError.message("Неверный выход encoder GigaAM")
         }
         let frames = count[0].intValue
         guard frames > 0, frames <= 750 else { throw GigaAMError.message("Неверная длина GigaAM") }
+        // v3: encoded [1,768,750]; v4: encoded [1,750,768].
+        let strides = encoded.strides.map { $0.intValue }
+        let channelStride = model.isV4 ? strides[2] : strides[1]
+        let frameStride = model.isV4 ? strides[1] : strides[2]
+        let encodedFloat: UnsafeMutablePointer<Float>? =
+            encoded.dataType == .float32
+            ? encoded.dataPointer.bindMemory(to: Float.self, capacity: encoded.count) : nil
+        let decIn = model.decoderInputs
+        let decOut = model.decoderOutputs
+        let jointIn = model.jointInputs
         var h = try array([1, 1, 320])
         var c = try array([1, 1, 320])
         let token = try MLMultiArray(shape: [1, 1], dataType: .int32)
         token[0] = 1024
-        let encFrame = try array([1, 768])
+        let encFrame = try array(model.isV4 ? [1, 768, 1] : [1, 768])
+        let encFramePointer = encFrame.dataPointer.bindMemory(to: Float.self, capacity: 768)
         var result: [Emission] = []
         var prediction: MLFeatureProvider?
         for frame in 0..<frames {
             try Task.checkCancellation()
-            for channel in 0..<768 {
-                encFrame[channel] = encoded[[0, NSNumber(value: channel), NSNumber(value: frame)]]
+            if let encodedFloat {
+                for channel in 0..<768 {
+                    encFramePointer[channel] =
+                        encodedFloat[channel * channelStride + frame * frameStride]
+                }
+            } else {
+                for channel in 0..<768 {
+                    let index: [NSNumber] =
+                        model.isV4
+                        ? [0, NSNumber(value: frame), NSNumber(value: channel)]
+                        : [0, NSNumber(value: channel), NSNumber(value: frame)]
+                    encFramePointer[channel] = encoded[index].floatValue
+                }
             }
             for _ in 0..<10 {
                 if prediction == nil {
                     prediction = try decoder.prediction(
-                        from: provider(["token": token, "h_in": h, "c_in": c]))
+                        from: provider([decIn.token: token, decIn.h: h, decIn.c: c]))
                 }
                 guard let d = prediction,
-                    let dec = d.featureValue(for: "dec_out")?.multiArrayValue
+                    let dec = d.featureValue(for: decOut.out)?.multiArrayValue
                 else {
                     throw GigaAMError.message("Неверный выход decoder GigaAM")
                 }
                 let output = try joint.prediction(
-                    from: provider(["enc_t": encFrame, "dec_t": dec]))
+                    from: provider([jointIn.encoder: encFrame, jointIn.decoder: dec]))
                 guard let logits = output.featureValue(for: "logits")?.multiArrayValue,
                     logits.count == 1025
                 else {
@@ -178,8 +207,8 @@ actor GigaAMRecognizer {
                     best = i
                 }
                 if best == 1024 { break }
-                guard let nextH = d.featureValue(for: "h_out")?.multiArrayValue,
-                    let nextC = d.featureValue(for: "c_out")?.multiArrayValue
+                guard let nextH = d.featureValue(for: decOut.h)?.multiArrayValue,
+                    let nextC = d.featureValue(for: decOut.c)?.multiArrayValue
                 else {
                     throw GigaAMError.message("Неверное состояние decoder GigaAM")
                 }

@@ -1,4 +1,4 @@
-# VoiceCapture 3.8.0
+# VoiceCapture 3.9.0
 
 Нативное menu bar-приложение на **Swift + AppKit** для голосового ввода в macOS: зажимаешь выбранный хоткей (по умолчанию **⌘ + ⌃**), говоришь, отпускаешь — готовый текст вставляется в активное приложение.
 
@@ -7,10 +7,18 @@
 Главные возможности:
 
 - hold-to-talk с глобальным хоткеем;
-- локальные Whisper, NVIDIA Parakeet TDT v3, Fluid Speech Pro, GigaAM v3 E2E RNNT и облачный Groq;
+- локальные Whisper, NVIDIA Parakeet TDT v3, Fluid Speech Pro, GigaAM v3 и v4 E2E RNNT и облачный Groq;
 - live-текст во время записи в режимах FluidAudio, Fluid Speech Pro и GigaAM;
 - Apple Translation без облачных API;
 - текущий список дел с плавающей шайбой поверх окон.
+
+## Что нового в 3.9.0
+
+- **GigaAM v4 E2E RNNT** — новая модель Сбера отдельным движком, GigaAM v3 остаётся. Русский с пунктуацией и регистром, live-текст, длинные диктовки без ограничения (нарезка по паузам, как у v3).
+- Выбор: **Настройки… → Распознавание → GigaAM v4 E2E RNNT** → **Скачать** (~960 MB) → **Сохранить**. Требуется **Apple Silicon + macOS 26+**.
+- Core ML-порт [vadimsuhanov/gigaam-v4-rnnt-coreml](https://huggingface.co/vadimsuhanov/gigaam-v4-rnnt-coreml) (MIT), Float32 без сжатия: ~2,5× медленнее v3 (187 с аудио за ~8 с против ~3 с на M-чипе), первая загрузка после установки ~9 с.
+
+[Скачать VoiceCapture 3.9.0 для macOS (Apple Silicon)](https://github.com/oiv-an/voice-capture-mac/releases/download/v3.9.0/VoiceCapture-3.9.0-macOS-arm64.zip) · [Описание релиза](RELEASE_NOTES_3.9.0.md)
 
 ## Что нового в 3.8.0
 
