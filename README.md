@@ -1,4 +1,4 @@
-# VoiceCapture 3.9.0
+# VoiceCapture 3.10.0
 
 Нативное menu bar-приложение на **Swift + AppKit** для голосового ввода в macOS: зажимаешь выбранный хоткей (по умолчанию **⌘ + ⌃**), говоришь, отпускаешь — готовый текст вставляется в активное приложение.
 
@@ -10,7 +10,28 @@
 - локальные Whisper, NVIDIA Parakeet TDT v3, Fluid Speech Pro, GigaAM v3 и v4 E2E RNNT и облачный Groq;
 - live-текст во время записи в режимах FluidAudio, Fluid Speech Pro и GigaAM;
 - Apple Translation без облачных API;
-- текущий список дел с плавающей шайбой поверх окон.
+- текущий список дел с плавающей шайбой поверх окон;
+- **локальный сервер распознавания** (OpenAI-совместимый API) для любых других приложений на этом Mac.
+
+## Что нового в 3.10.0
+
+- **Локальный сервер распознавания речи.** Поставил одно приложение, и все программы на Mac получили офлайн-распознавание: VoiceCapture отдаёт свои модели (GigaAM v3/v4, Parakeet v3, Fluid Speech Pro, Whisper) через OpenAI-совместимый API `http://127.0.0.1:8791/v1`.
+- Включение: меню → «Сервер распознавания» или **Настройки… → «Сервер распознавания для других приложений»**. По умолчанию выключен.
+- Только локально: порт слушает 127.0.0.1, из сети недоступен, токен не нужен. Запросы со сторонних сайтов в браузере блокируются.
+
+```bash
+curl http://127.0.0.1:8791/v1/audio/transcriptions -F file=@voice.m4a -F model=gigaam-v3
+```
+
+```python
+from openai import OpenAI
+client = OpenAI(base_url="http://127.0.0.1:8791/v1", api_key="local")
+print(client.audio.transcriptions.create(model="gigaam-v3", file=open("voice.m4a", "rb")).text)
+```
+
+Модели: `GET /v1/models`. Форматы: wav, mp3, m4a, flac, aiff; ogg/opus и webm при установленном `ffmpeg`. `response_format`: json, text, verbose_json. Своя диктовка в приоритете, запросы идут по одному.
+
+[Скачать VoiceCapture 3.10.0 для macOS (Apple Silicon)](https://github.com/oiv-an/voice-capture-mac/releases/download/v3.10.0/VoiceCapture-3.10.0-macOS-arm64.zip) · [Описание релиза](RELEASE_NOTES_3.10.0.md)
 
 ## Что нового в 3.9.0
 

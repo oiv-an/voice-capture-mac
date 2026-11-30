@@ -22,6 +22,9 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
     private let todoEnabledCheck = NSButton(
         checkboxWithTitle: "Список дел (⇧ + хоткей записи)", target: nil, action: nil)
     private let localDelayField = NSTextField()
+    private let serverEnabledCheck = NSButton(
+        checkboxWithTitle: "Сервер распознавания для других приложений", target: nil, action: nil)
+    private let serverPortField = NSTextField()
 
     private let hotkeyField = NSTextField(labelWithString: "")
     private let hotkeyChangeButton = NSButton(title: "Изменить", target: nil, action: nil)
@@ -51,7 +54,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         self.pendingWhisperModelID = settings.localModel
 
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 500, height: 750),
+            contentRect: NSRect(x: 0, y: 0, width: 500, height: 830),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false
@@ -69,7 +72,7 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
     private func buildUI() {
         guard let content = window?.contentView else { return }
 
-        var y: CGFloat = 700
+        var y: CGFloat = 780
 
         func addRow(_ title: String, _ control: NSView, height: CGFloat = 26) {
             let label = NSTextField(labelWithString: title)
@@ -178,7 +181,22 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         todoEnabledCheck.toolTip =
             "Показывает шайбу и включает добавление распознанного текста в дела через ⇧."
         content.addSubview(todoEnabledCheck)
-        y -= 40
+        y -= 34
+
+        serverEnabledCheck.frame = NSRect(x: 180, y: y, width: 310, height: 24)
+        serverEnabledCheck.toolTip =
+            "OpenAI-совместимый API на 127.0.0.1: другие приложения на этом Mac могут распознавать речь установленными моделями. Снаружи недоступен."
+        content.addSubview(serverEnabledCheck)
+        y -= 34
+
+        addRow("Порт сервера:", serverPortField, height: 24)
+        serverPortField.frame.size.width = 80
+        let serverHint = NSTextField(
+            labelWithString: "Адрес: http://127.0.0.1:<порт>/v1 · только с этого Mac")
+        serverHint.frame = NSRect(x: 270, y: y + 44, width: 230, height: 16)
+        serverHint.font = NSFont.systemFont(ofSize: 10)
+        serverHint.textColor = .secondaryLabelColor
+        content.addSubview(serverHint)
 
         addRow("Задержка Local (сек):", localDelayField, height: 24)
         let delayHint = NSTextField(
@@ -274,6 +292,8 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
         autoPasteCheck.state = settings.autoPaste ? .on : .off
         todoEnabledCheck.state = settings.todoEnabled ? .on : .off
         localDelayField.stringValue = String(format: "%g", settings.localStartDelay)
+        serverEnabledCheck.state = settings.localServerEnabled ? .on : .off
+        serverPortField.stringValue = String(settings.localServerPort)
         updateHotkeyDisplay()
         updateEnabled()
         updateModelStatus()
@@ -762,6 +782,12 @@ final class SettingsWindowController: NSWindowController, NSWindowDelegate,
             groqModelField.stringValue.isEmpty ? "whisper-large-v3" : groqModelField.stringValue
         settings.autoPaste = autoPasteCheck.state == .on
         settings.todoEnabled = todoEnabledCheck.state == .on
+        settings.localServerEnabled = serverEnabledCheck.state == .on
+        if let port = Int(serverPortField.stringValue.trimmingCharacters(in: .whitespaces)),
+            (1024...65535).contains(port)
+        {
+            settings.localServerPort = port
+        }
         // Задержка: парсим число (поддержка запятой как разделителя), клампим в 0…10с.
         let raw = localDelayField.stringValue.replacingOccurrences(of: ",", with: ".")
         if let v = Double(raw) {

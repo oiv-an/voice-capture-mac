@@ -42,6 +42,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     private func gigaRecognizer(for backend: RecognitionBackend) -> GigaAMRecognizer {
         backend == .gigaAMv4 ? gigaV4Recognizer : gigaV3Recognizer
     }
+    /// Local OpenAI-compatible STT server for other apps (127.0.0.1 only). Shares the recognizers above.
+    private lazy var localServer: LocalASRServer = {
+        let engine = LocalASREngine(
+            gigaV3: gigaV3Recognizer, gigaV4: gigaV4Recognizer,
+            parakeet: fluidRecognizer, fluidPro: fluidProRecognizer,
+            settingsProvider: { [unowned self] in self.settings },
+            dictationBusy: { [unowned self] in self.recorder.isRecording || self.isProcessing },
+            whisperProvider: { [unowned self] file, language in
+                self.serverWhisperRecognizer(file: file, language: language)
+            })
+        return LocalASRServer(engine: engine)
+    }()
+    private var serverWhisper: LocalWhisperRecognizer?
+    private var serverWhisperKey: String?
     private var liveBackend: RecognitionBackend = .fluidAudio
     private var liveTask: Task<Void, Never>?
     private var gigaFinalTask: Task<Void, Never>?
@@ -79,6 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         // Прогрев модели в фоне, чтобы первое распознавание не ждало загрузки 3 ГБ.
         prewarmRecognizer()
+        applyLocalServerSettings()
 
         // Daily update check against GitHub Releases.
         NotificationCenter.default.addObserver(
@@ -188,6 +203,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             keyEquivalent: "")
         todoItem.target = self
         menu.addItem(todoItem)
+        menu.addItem(localServerMenuItem())
+        if let url = localServer.baseURL {
+            let copy = NSMenuItem(
+                title: "Скопировать адрес сервера (\(url))", action: #selector(copyServerURL),
+                keyEquivalent: "")
+            copy.target = self
+            menu.addItem(copy)
+        }
         menu.addItem(.separator())
 
         let info = NSMenuItem(
@@ -832,6 +855,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
                     self.todoWidget.hide()
                     self.statusUI.setTodoMode(false)
                 }
+                self.applyLocalServerSettings()
                 // Настройки изменились — сбрасываем кэш распознавателя (модель/язык могли поменяться).
                 self.cachedRecognizer = nil
                 self.cachedRecognizerKey = nil
@@ -986,7 +1010,63 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         hotkeys.updateSettings(settings)
     }
 
+    // MARK: - Local STT server
+
+    private func applyLocalServerSettings() {
+        if settings.localServerEnabled {
+            localServer.start(port: UInt16(clamping: settings.localServerPort))
+        } else if localServer.state != .stopped {
+            localServer.stop()
+        }
+    }
+
+    private func localServerMenuItem() -> NSMenuItem {
+        let title: String
+        switch localServer.state {
+        case .running(let port): title = "Сервер распознавания: включён (127.0.0.1:\(port))"
+        case .starting(let port): title = "Сервер распознавания: запуск (порт \(port))…"
+        case .failed(let message): title = "Сервер распознавания: ошибка — \(message)"
+        case .stopped: title = "Сервер распознавания: выключен"
+        }
+        let item = NSMenuItem(
+            title: title, action: #selector(toggleLocalServer), keyEquivalent: "")
+        item.target = self
+        item.state = settings.localServerEnabled ? .on : .off
+        item.toolTip =
+            "OpenAI-совместимый API для других приложений на этом Mac: POST /v1/audio/transcriptions. Доступен только локально."
+        return item
+    }
+
+    @objc private func toggleLocalServer() {
+        settings.localServerEnabled.toggle()
+        settings.save()
+        applyLocalServerSettings()
+    }
+
+    @objc private func copyServerURL() {
+        guard let url = localServer.baseURL else { return }
+        clipboard.copy(url)
+        statusUI.show(.done("Скопировано: \(url)"))
+    }
+
+    /// Whisper for server requests: reuse the dictation instance when it matches, otherwise keep one extra.
+    private func serverWhisperRecognizer(file: String, language: String) -> LocalWhisperRecognizer {
+        if file == settings.localModel, language == settings.language {
+            return makeLocalRecognizer(settings)
+        }
+        let key = "\(file)|\(language)"
+        if let serverWhisper, serverWhisperKey == key { return serverWhisper }
+        let r = LocalWhisperRecognizer(
+            modelURL: AppSettings.modelsDirectory.appendingPathComponent(file),
+            language: language,
+            initialPrompt: language == settings.language ? settings.initialPrompt : "")
+        serverWhisper = r
+        serverWhisperKey = key
+        return r
+    }
+
     @objc private func quit() {
+        localServer.stop()
         endFluidLiveSession()
         hotkeys.stop()
         NSApp.terminate(nil)

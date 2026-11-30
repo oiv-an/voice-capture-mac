@@ -132,6 +132,11 @@ struct AppSettings: Codable {
     /// UID выбранного микрофона (CoreAudio device UID). Пусто = системный по умолчанию.
     var microphoneUID: String = ""
 
+    // --- Local speech-to-text server (127.0.0.1 only) ---
+    /// OpenAI-compatible HTTP server for other apps on this Mac. Off by default.
+    var localServerEnabled: Bool = false
+    var localServerPort: Int = Int(LocalASRServer.defaultPort)
+
     // --- Apple Translation (macOS 15+) ---
     /// Целевой язык. Исходный текст фиксированно русский.
     var translationTarget: TranslationTargetLanguage = .english
@@ -170,6 +175,7 @@ struct AppSettings: Codable {
     private enum CodingKeys: String, CodingKey {
         case backend, localModel, language, initialPrompt
         case groqApiKey, groqModel, autoPaste, todoEnabled, localStartDelay, microphoneUID
+        case localServerEnabled, localServerPort
         case translationTarget
         case hotkeyRequiresCommand, hotkeyRequiresControl
         case hotkeyRequiresOption, hotkeyRequiresShift
@@ -191,6 +197,11 @@ struct AppSettings: Codable {
             (try? c.decodeIfPresent(Double.self, forKey: .localStartDelay)) ?? d.localStartDelay
         microphoneUID =
             (try? c.decodeIfPresent(String.self, forKey: .microphoneUID)) ?? d.microphoneUID
+        localServerEnabled =
+            (try? c.decodeIfPresent(Bool.self, forKey: .localServerEnabled))
+            ?? d.localServerEnabled
+        let port = (try? c.decodeIfPresent(Int.self, forKey: .localServerPort)) ?? d.localServerPort
+        localServerPort = (1024...65535).contains(port) ? port : d.localServerPort
         translationTarget =
             (try? c.decodeIfPresent(TranslationTargetLanguage.self, forKey: .translationTarget))
             ?? d.translationTarget

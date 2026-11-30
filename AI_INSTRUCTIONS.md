@@ -109,6 +109,14 @@ open dist/VoiceCapture.app
 
 ---
 
+## 4.1. Локальный сервер распознавания (3.10.0)
+
+- `LocalASRServer.swift`: `NWListener`, привязка строго к `127.0.0.1` (`requiredLocalEndpoint` + `acceptLocalOnly`), проверка loopback-адреса клиента, `Host`/`Origin` только localhost (защита от DNS-rebinding и сторонних сайтов). **Токена нет — решение Ивана: доступ только с этого Mac.** Минимальный HTTP/1.1 (один запрос на соединение, `Connection: close`), multipart-парсер, лимит 200 MB, очередь FIFO `AsyncSerialGate` (1 в работе, до 8 в очереди, дальше 503).
+- `LocalASREngine.swift`: каталог установленных моделей (`gigaam-v3`, `gigaam-v4`, `parakeet-v3`, `fluid-speech-pro`, `whisper-<file>`), алиасы (`default`/`whisper-1` → движок из настроек, `gigaam-int8`/`gigaam-fp32` → GigaAM). Использует ТЕ ЖЕ экземпляры распознавателей, что и `AppDelegate`. Пока идёт своя диктовка (`recorder.isRecording || isProcessing`), запросы ждут до 3 минут. Декодирование: FluidAudio `AudioConverter`, для ogg/webm — `ffmpeg`, если он установлен.
+- API: `GET /health`, `GET /v1/models`, `POST /v1/audio/transcriptions` (`file`, `model`, `language`, `response_format` json|text|verbose_json; raw-тело + query тоже работает).
+- Настройки: `localServerEnabled` (по умолчанию false), `localServerPort` (8791). Переключатель в меню и в окне настроек.
+- Важно: `HTTPConnection` держит себя через замыкания `NWConnection`. С `[weak self]` объект освобождался, и ответы были пустыми; цикл ссылок разрывается в `close()`.
+
 ## 5. Модели распознавания
 
 ### GigaAM v3 / v4 (backends `gigaAM`, `gigaAMv4` с 3.9.0)
