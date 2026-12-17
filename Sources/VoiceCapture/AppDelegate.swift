@@ -93,6 +93,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
         // Прогрев модели в фоне, чтобы первое распознавание не ждало загрузки 3 ГБ.
         prewarmRecognizer()
+        Task { await SpeechGate.shared.warmUp() }
         applyLocalServerSettings()
 
         // Daily update check against GitHub Releases.
@@ -371,6 +372,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         isProcessing = true
         statusUI.show(.processing)
 
+        // Voice presence check (Silero VAD): silent holds of any length → nothing is inserted.
+        // nil = VAD failed → recognize as before (never block dictation on VAD errors).
+        Task { [weak self] in
+            let verdict = await SpeechGate.shared.check(samples)
+            await MainActor.run {
+                guard let self else { return }
+                if let verdict, !verdict.hasSpeech {
+                    self.isProcessing = false
+                    self.addCurrentResultAsTodo = false
+                    self.translateCurrentResult = false
+                    self.statusUI.show(.error("Голоса нет — ничего не вставлено"))
+                    return
+                }
+                self.recognize(samples: samples)
+            }
+        }
+    }
+
+    private func recognize(samples: [Float]) {
         if liveBackend.isGigaAM {
             var capturedSettings = settings
             capturedSettings.backend = liveBackend

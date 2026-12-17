@@ -83,6 +83,31 @@ if gigaV4CLI || CommandLine.arguments.contains("--gigaam-download")
     dispatchMain()
 }
 
+// Offline voice check: `VoiceCapture --vad-file <audio>` prints the SpeechGate verdict.
+if let index = CommandLine.arguments.firstIndex(of: "--vad-file"),
+    index + 1 < CommandLine.arguments.count
+{
+    let path = CommandLine.arguments[index + 1]
+    Task {
+        do {
+            let samples = try AudioConverter().resampleAudioFile(URL(fileURLWithPath: path))
+            let verdict = await SpeechGate.shared.check(samples)
+            if let verdict {
+                print(
+                    "hasSpeech=\(verdict.hasSpeech) speech=\(String(format: "%.2f", verdict.speechSeconds))s segments=\(verdict.segments) maxProb=\(String(format: "%.2f", verdict.maxProbability))"
+                )
+            } else {
+                print("VAD failed (fail-open)")
+            }
+            exit(0)
+        } catch {
+            print("Error: \(error.localizedDescription)")
+            exit(1)
+        }
+    }
+    dispatchMain()
+}
+
 // Headless self-update: `VoiceCapture --update-now` checks GitHub and installs a newer release.
 if CommandLine.arguments.contains("--update-now") {
     Task { @MainActor in
