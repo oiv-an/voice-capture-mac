@@ -20,3 +20,16 @@ Peak memory footprint: v4 1.41 GB, Multilingual 3.52 GB. Weights: 486 MB vs 1575
 
 Reproduce: put both `rnnt` revisions in /tmp/gigaam-cmp/models/{v4,multi} and the parquet test splits in /tmp/gigaam-cmp/data
 (file names are in bench.py), then run `bench.py prepare`, `bench.py run v4 -`, `bench.py run multi ru`, `score.py`.
+
+Model commits: `ai-sage/GigaAM-v4` 9fe3ebf50c9e0cce5eed60d546938632238b6a96, `ai-sage/GigaAM-Multilingual-v2` c21483b5e185ff32f6fb2e2c801f92f4e7fbfee8.
+
+Test data: first test shard from the `refs/convert/parquet` branch of each Hugging Face dataset, saved as `<name>.parquet`:
+
+| Name | Dataset |
+| :-- | :-- |
+| podlodka | bond005/podlodka_speech |
+| farfield | bond005/sberdevices_golos_100h_farfield |
+| rudevices | bond005/sova_rudevices |
+| rulibri | bond005/rulibrispeech |
+| crowd | bond005/sberdevices_golos_10h_crowd |
+| fleurs | google/fleurs, config `ru_ru` |
