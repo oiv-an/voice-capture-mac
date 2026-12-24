@@ -1,0 +1,194 @@
+{
+ "raw/crowd": {
+  "clips": 64,
+  "words": 307,
+  "wer_v4": 7.49,
+  "wer_multi": 7.49,
+  "cer_v4": 3.42,
+  "cer_multi": 2.31,
+  "diff_ci95": [
+   -3.08,
+   3.17
+  ]
+ },
+ "raw/farfield": {
+  "clips": 62,
+  "words": 313,
+  "wer_v4": 3.19,
+  "wer_multi": 2.24,
+  "cer_v4": 1.03,
+  "cer_multi": 0.69,
+  "diff_ci95": [
+   -2.47,
+   0.33
+  ]
+ },
+ "raw/fleurs": {
+  "clips": 49,
+  "words": 869,
+  "wer_v4": 2.76,
+  "wer_multi": 2.42,
+  "cer_v4": 1.04,
+  "cer_multi": 1.02,
+  "diff_ci95": [
+   -1.12,
+   0.37
+  ]
+ },
+ "raw/itsynth": {
+  "clips": 16,
+  "words": 140,
+  "wer_v4": 16.43,
+  "wer_multi": 15.0,
+  "cer_v4": 6.5,
+  "cer_multi": 3.53,
+  "diff_ci95": [
+   -8.45,
+   5.56
+  ]
+ },
+ "raw/podlodka": {
+  "clips": 16,
+  "words": 810,
+  "wer_v4": 5.43,
+  "wer_multi": 6.05,
+  "cer_v4": 3.13,
+  "cer_multi": 4.22,
+  "diff_ci95": [
+   -0.72,
+   1.89
+  ]
+ },
+ "raw/rudevices": {
+  "clips": 60,
+  "words": 430,
+  "wer_v4": 9.07,
+  "wer_multi": 10.23,
+  "cer_v4": 3.72,
+  "cer_multi": 3.81,
+  "diff_ci95": [
+   -1.05,
+   3.66
+  ]
+ },
+ "raw/rulibri": {
+  "clips": 60,
+  "words": 772,
+  "wer_v4": 4.02,
+  "wer_multi": 4.02,
+  "cer_v4": 0.98,
+  "cer_multi": 0.92,
+  "diff_ci95": [
+   -1.12,
+   1.17
+  ]
+ },
+ "raw/ALL-REAL": {
+  "clips": 311,
+  "words": 3501,
+  "wer_v4": 4.88,
+  "wer_multi": 5.0,
+  "cer_v4": 2.0,
+  "cer_multi": 2.1,
+  "diff_ci95": [
+   -0.51,
+   0.69
+  ]
+ },
+ "e2e/crowd": {
+  "clips": 64,
+  "words": 307,
+  "wer_v4": 11.73,
+  "wer_multi": 10.42,
+  "cer_v4": 8.2,
+  "cer_multi": 6.69,
+  "diff_ci95": [
+   -4.76,
+   2.33
+  ]
+ },
+ "e2e/farfield": {
+  "clips": 62,
+  "words": 313,
+  "wer_v4": 5.75,
+  "wer_multi": 3.51,
+  "cer_v4": 2.31,
+  "cer_multi": 1.87,
+  "diff_ci95": [
+   -4.62,
+   -0.31
+  ]
+ },
+ "e2e/fleurs": {
+  "clips": 64,
+  "words": 1197,
+  "wer_v4": 3.84,
+  "wer_multi": 3.59,
+  "cer_v4": 1.61,
+  "cer_multi": 1.51,
+  "diff_ci95": [
+   -1.1,
+   0.54
+  ]
+ },
+ "e2e/itsynth": {
+  "clips": 16,
+  "words": 131,
+  "wer_v4": 27.48,
+  "wer_multi": 25.19,
+  "cer_v4": 18.99,
+  "cer_multi": 19.12,
+  "diff_ci95": [
+   -7.63,
+   4.44
+  ]
+ },
+ "e2e/podlodka": {
+  "clips": 17,
+  "words": 835,
+  "wer_v4": 5.51,
+  "wer_multi": 5.99,
+  "cer_v4": 2.66,
+  "cer_multi": 4.36,
+  "diff_ci95": [
+   -0.57,
+   1.64
+  ]
+ },
+ "e2e/rudevices": {
+  "clips": 60,
+  "words": 430,
+  "wer_v4": 11.63,
+  "wer_multi": 12.56,
+  "cer_v4": 6.68,
+  "cer_multi": 6.72,
+  "diff_ci95": [
+   -0.7,
+   3.15
+  ]
+ },
+ "e2e/rulibri": {
+  "clips": 60,
+  "words": 772,
+  "wer_v4": 4.15,
+  "wer_multi": 4.53,
+  "cer_v4": 1.29,
+  "cer_multi": 1.33,
+  "diff_ci95": [
+   -0.73,
+   1.64
+  ]
+ },
+ "e2e/ALL-REAL": {
+  "clips": 327,
+  "words": 3854,
+  "wer_v4": 5.92,
+  "wer_multi": 5.84,
+  "cer_v4": 2.85,
+  "cer_multi": 3.02,
+  "diff_ci95": [
+   -0.68,
+   0.53
+  ]
+ }
+}
